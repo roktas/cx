@@ -27,13 +27,16 @@ func quotaPrimingNeeded(r UsageResult) (bool, string) {
 	}
 }
 
-func fetchUsageUpdatesWithPriming(p paths, accounts []Account) <-chan usageUpdate {
+func fetchUsageUpdatesWithPriming(p paths, accounts []Account, agyOnly bool) <-chan usageUpdate {
 	updates := make(chan usageUpdate, len(accounts)*2)
 	usageSem := make(chan struct{}, usageConcurrency)
 	primeSem := make(chan struct{}, primeConcurrency)
 	var wg sync.WaitGroup
 
 	for i, a := range accounts {
+		if agyOnly && a.provider() != providerAgy {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

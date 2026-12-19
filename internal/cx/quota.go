@@ -47,6 +47,18 @@ type quotaGroup struct {
 	FiveHour *WeeklyUsage `json:"five_hour,omitempty"`
 }
 
+func (r UsageResult) fetchedAt() time.Time {
+	for _, group := range r.QuotaGroups {
+		if !group.Weekly.FetchedAt.IsZero() {
+			return group.Weekly.FetchedAt
+		}
+		if group.FiveHour != nil && !group.FiveHour.FetchedAt.IsZero() {
+			return group.FiveHour.FetchedAt
+		}
+	}
+	return r.Usage.FetchedAt
+}
+
 type rpcEnvelope struct {
 	ID     any             `json:"id,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`

@@ -163,7 +163,8 @@ type WeeklyUsage struct {
 }
 
 type cachedStatus struct {
-	Accounts map[string]WeeklyUsage `json:"accounts"`
+	Accounts map[string]WeeklyUsage  `json:"accounts"`
+	Agy      map[string][]quotaGroup `json:"agy,omitempty"`
 }
 
 func newID() (string, error) {
@@ -330,7 +331,11 @@ func loadState(p paths) (State, error) {
 func saveState(p paths, s State) error { return writeJSON(p.statePath(), s) }
 
 func lockState(p paths) (*os.File, error) {
-	lock, err := os.OpenFile(p.statePath()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	return lockFile(p.statePath() + ".lock")
+}
+
+func lockFile(path string) (*os.File, error) {
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -341,32 +346,54 @@ func lockState(p paths) (*os.File, error) {
 	return lock, nil
 }
 
-func loadCache(p paths) (map[string]WeeklyUsage, error) {
+func loadCache(p paths) (cachedStatus, error) {
 	var c cachedStatus
 	err := readJSON(p.cachePath(), &c)
 	if errors.Is(err, os.ErrNotExist) {
-		return map[string]WeeklyUsage{}, nil
+		return c, nil
 	}
 	if err != nil {
-		return nil, err
+		return cachedStatus{}, err
 	}
-	if c.Accounts == nil {
-		c.Accounts = map[string]WeeklyUsage{}
-	}
-	return c.Accounts, nil
+	return c, nil
 }
 
 func saveFreshCache(p paths, rs []UsageResult) {
-	c, _ := loadCache(p)
-	if c == nil {
-		c = map[string]WeeklyUsage{}
+	lock, err := lockFile(p.cachePath() + ".lock")
+	if err != nil {
+		return
 	}
+	defer lock.Close()
+	c, _ := loadCache(p)
+	if c.Accounts == nil {
+		c.Accounts = map[string]WeeklyUsage{}
+	}
+	if c.Agy == nil {
+		c.Agy = map[string][]quotaGroup{}
+	}
+	changed := false
 	for _, r := range rs {
-		if r.Account.provider() == providerCodex && r.Err == "" {
-			c[r.Account.ID] = r.Usage
+		if r.Err != "" {
+			continue
+		}
+		switch r.Account.provider() {
+		case providerCodex:
+			if r.Usage.FetchedAt.Before(c.Accounts[r.Account.ID].FetchedAt) {
+				continue
+			}
+			c.Accounts[r.Account.ID] = r.Usage
+			changed = true
+		case providerAgy:
+			previous := UsageResult{QuotaGroups: c.Agy[r.Account.ID]}
+			if len(r.QuotaGroups) != 0 && !r.fetchedAt().Before(previous.fetchedAt()) {
+				c.Agy[r.Account.ID] = r.QuotaGroups
+				changed = true
+			}
 		}
 	}
-	_ = writeJSON(p.cachePath(), cachedStatus{Accounts: c})
+	if changed {
+		_ = writeJSON(p.cachePath(), c)
+	}
 }
 
 func validateName(name string) error {

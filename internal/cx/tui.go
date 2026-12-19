@@ -181,7 +181,9 @@ func runDashboard(p paths) error {
 		layout := drawDashboardFrame(v)
 		cache, _ := loadCache(p)
 		completed := 0
-		updates := fetchUsageUpdatesWithPriming(p, accounts)
+		total := len(accounts)
+		var batch []UsageResult
+		updates := fetchUsageUpdatesWithPriming(p, accounts, false)
 		ticker := time.NewTicker(countdownInterval)
 
 		// One select serves results, input, resizes and the countdown together.
@@ -193,8 +195,12 @@ func runDashboard(p paths) error {
 			case update, ok := <-updates:
 				if !ok {
 					updates = nil
-					saveFreshCache(p, v.results)
-					v.refreshedAt = time.Now()
+					saveFreshCache(p, batch)
+					batch = batch[:0]
+					cache, _ = loadCache(p)
+					if total == len(accounts) {
+						v.refreshedAt = time.Now()
+					}
 					v.footer = ""
 					layout = drawDashboardFrame(v)
 					continue
@@ -202,18 +208,36 @@ func runDashboard(p paths) error {
 				r := update.Result
 				if update.Final {
 					completed++
+					if r.Account.provider() == providerAgy && r.Err != "" {
+						r.QuotaGroups = v.results[update.Index].QuotaGroups
+					}
 					applyCachedUsageFallbackResult(cache, &r)
+					batch = append(batch, r)
 				}
 				v.results[update.Index] = r
 				v.accounts[update.Index] = r.Account
-				v.footer = refreshFooter(completed, len(accounts))
+				v.footer = refreshFooter(completed, total)
 				layout = drawDashboardFrame(v)
 			case <-resize:
 				v.size = terminalSize()
 				layout = drawDashboardFrame(v)
 			case <-ticker.C:
-				// Every reset time on screen is relative, so a frame that is
-				// never redrawn quietly ages into a wrong one.
+				if updates == nil && v.overlay == overlayNone {
+					total = 0
+					for i := range v.results {
+						r := &v.results[i]
+						if r.Account.provider() == providerAgy {
+							r.Err = refreshingError("refreshing…")
+							applyCachedUsageFallbackResult(cache, r)
+							total++
+						}
+					}
+					if total > 0 {
+						completed = 0
+						v.footer = refreshFooter(completed, total)
+						updates = fetchUsageUpdatesWithPriming(p, accounts, true)
+					}
+				}
 				layout = drawDashboardFrame(v)
 			case ev := <-keys.ch:
 				if ev.err != nil {
@@ -362,8 +386,7 @@ func reloadDashboardAccounts(p paths, v *dashboardView, id string) (rescan bool,
 	return rescan, nil
 }
 
-// countdownInterval redraws the frame often enough that the relative reset times
-// stay honest, without costing a network round trip to do it.
+// Refresh the Antigravity quota and redraw the countdowns.
 const countdownInterval = 30 * time.Second
 
 func refreshFooter(done, total int) string {
@@ -395,19 +418,32 @@ func initialRefreshingResults(p paths, accounts []Account) []UsageResult {
 	results := make([]UsageResult, len(accounts))
 	for i, a := range accounts {
 		results[i] = UsageResult{Account: a, Err: refreshingError("refreshing…")}
-		if old, ok := cache[a.ID]; ok {
-			old.Fresh = false
-			results[i].Usage = old
-		}
+		applyCachedUsageFallbackResult(cache, &results[i])
 	}
 	return results
 }
 
-func applyCachedUsageFallbackResult(cache map[string]WeeklyUsage, r *UsageResult) {
+func applyCachedUsageFallbackResult(cache cachedStatus, r *UsageResult) {
 	if r == nil || r.Err == "" {
 		return
 	}
-	if old, ok := cache[r.Account.ID]; ok {
+	if r.Account.provider() == providerAgy {
+		if len(r.QuotaGroups) == 0 {
+			r.QuotaGroups = cache.Agy[r.Account.ID]
+		}
+		r.QuotaGroups = slices.Clone(r.QuotaGroups)
+		for i := range r.QuotaGroups {
+			group := &r.QuotaGroups[i]
+			group.Weekly.Fresh = false
+			if group.FiveHour != nil {
+				window := *group.FiveHour
+				window.Fresh = false
+				group.FiveHour = &window
+			}
+		}
+		return
+	}
+	if old, ok := cache.Accounts[r.Account.ID]; ok {
 		old.Fresh = false
 		old.Err = r.Err
 		r.Usage = old
@@ -902,9 +938,10 @@ func (v dashboardView) footerNote() string {
 }
 
 func accountNote(r UsageResult) string {
+	fetchedAt := r.fetchedAt()
 	if refreshing, note := refreshingStatus(r.Err); refreshing {
-		if !r.Usage.FetchedAt.IsZero() && !r.Usage.Fresh {
-			note += " · cached " + shortDuration(time.Since(r.Usage.FetchedAt)) + " ago"
+		if !fetchedAt.IsZero() && (!r.Usage.Fresh || r.Account.provider() == providerAgy) {
+			note += " · cached " + shortDuration(time.Since(fetchedAt)) + " ago"
 		}
 		return cyan(note)
 	} else if r.Err == "" {
@@ -913,10 +950,12 @@ func accountNote(r UsageResult) string {
 			return red("window start failed") + " " + r.PrimeErr
 		case r.Primed:
 			return dim("quota windows started just now")
+		case r.Account.provider() == providerAgy && !fetchedAt.IsZero():
+			return dim("updated " + shortDuration(time.Since(fetchedAt)) + " ago")
 		}
-	} else if !r.Usage.FetchedAt.IsZero() {
-		note := yellow("stale") + " · cached " + shortDuration(time.Since(r.Usage.FetchedAt)) + " ago"
-		if r.SignInExpired {
+	} else if !fetchedAt.IsZero() {
+		note := yellow("stale") + " · cached " + shortDuration(time.Since(fetchedAt)) + " ago"
+		if r.SignInExpired || r.Account.provider() == providerAgy {
 			note += " · " + red(r.Err)
 		}
 		return note

@@ -416,6 +416,9 @@ func (c quotaColumns) rows(r UsageResult, dateLayout string, expanded bool) (str
 		}
 		left := clamp(100-u.UsedPercent, 0, 100)
 		value := fmt.Sprintf("%.0f%%", left)
+		if r.Account.provider() == providerAgy && r.Err != "" {
+			value = "~" + value
+		}
 		pct := quotaColor(left, value)
 		room := c.windowWidth - len(value)
 		if looksLikeUnstartedWindow(*u, now) {
@@ -817,9 +820,9 @@ func printStatus(p paths, results []UsageResult) {
 			} else {
 				fmt.Println(dim("  live · updated just now"))
 			}
-		} else if !r.Usage.FetchedAt.IsZero() {
+		} else if !r.fetchedAt().IsZero() {
 			meters()
-			fmt.Printf("  %s cached %s ago · %s\n", yellow("stale"), shortDuration(time.Since(r.Usage.FetchedAt)), r.Err)
+			fmt.Printf("  %s cached %s ago · %s\n", yellow("stale"), shortDuration(time.Since(r.fetchedAt())), r.Err)
 		} else {
 			fmt.Printf("  %s %s\n", red("unavailable"), r.Err)
 			banked()

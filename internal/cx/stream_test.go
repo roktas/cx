@@ -2,6 +2,29 @@ package cx
 
 import "testing"
 
+func TestAgyRefreshAcceptsSlowResponses(t *testing.T) {
+	p := makeTestPaths(t)
+	installTestAgy(t)
+	t.Setenv("TEST_AGY_DELAY", "7")
+	accounts := []Account{
+		{ID: "codex", Name: "codex"},
+		{ID: "agy", Name: "agy", Subscription: agyPro},
+	}
+	a := accounts[1]
+	credential := []byte(`{"id_token_email":"agy@example.com","token":{"refresh_token":"test"}}`)
+	if err := atomicWrite(agyCredentialPath(p, a), credential, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	updates := fetchUsageUpdatesWithPriming(p, accounts, true)
+	update, ok := <-updates
+	if !ok || !update.Final || update.Index != 1 || update.Result.Err != "" || len(update.Result.QuotaGroups) != 2 {
+		t.Fatalf("Antigravity refresh failed: %+v", update)
+	}
+	if _, ok := <-updates; ok {
+		t.Fatal("Antigravity refresh queried another account")
+	}
+}
+
 func TestQuotaPrimingNeededStartsFiveHourWhenWeeklyAlreadyStarted(t *testing.T) {
 	r := UsageResult{
 		Usage:    WeeklyUsage{WindowMinutes: 10080, WindowStarted: true},

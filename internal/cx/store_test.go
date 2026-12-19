@@ -114,7 +114,7 @@ func TestListAccountsSortingStateAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cache) != 1 || cache["b"].UsedPercent != 12 {
+	if len(cache.Accounts) != 1 || cache.Accounts["b"].UsedPercent != 12 {
 		t.Fatalf("cache=%+v", cache)
 	}
 }

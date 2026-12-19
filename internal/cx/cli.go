@@ -358,11 +358,7 @@ func handleStatus(p paths, args []string) int {
 	for i := range results {
 		if results[i].Err != "" {
 			failed++
-			if old, ok := cache[results[i].Account.ID]; ok {
-				old.Fresh = false
-				old.Err = results[i].Err
-				results[i].Usage = old
-			}
+			applyCachedUsageFallbackResult(cache, &results[i])
 		}
 		if results[i].PrimeErr != "" {
 			failed++

@@ -19,6 +19,7 @@ if [ "$1" = "--version" ]; then
   exit
 fi
 [ "$1" = "-p" ] && [ "$2" = "/usage" ] || exit 2
+if [ -n "$TEST_AGY_DELAY" ]; then /bin/sleep "$TEST_AGY_DELAY"; fi
 if [ "$SSH_CONNECTION" = "127.0.0.1 1 127.0.0.1 22" ]; then
   dir="$HOME/.gemini/antigravity-cli"
   token="$dir/antigravity-oauth-token"
@@ -36,6 +37,7 @@ printf '{"num_turns":0,"plan_tier":"%s","command":{"data":{"groups":[{"name":"Ge
 	t.Setenv("PATH", bin)
 	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("ANTIGRAVITY_REMOTE_OOB_AUTH", "")
+	t.Setenv("TEST_AGY_DELAY", "")
 	installTestAgyKeyring(t)
 }
 

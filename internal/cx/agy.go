@@ -17,7 +17,10 @@ import (
 	"unicode"
 )
 
-const agyDefaultID = "agy-default"
+const (
+	agyDefaultID    = "agy-default"
+	agyUsageTimeout = 20 * time.Second
+)
 
 var errNoAgyCredential = errors.New("no saved agy credential")
 
@@ -42,7 +45,10 @@ func agyCommand(ctx context.Context, p paths, a Account, args ...string) *exec.C
 }
 
 func checkAgyVersion(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "agy", "--version").Output()
+	cmd := exec.CommandContext(ctx, "agy", "--version")
+	cmd.WaitDelay = time.Second
+	cmd.Env = append(cmd.Environ(), "AGY_CLI_DISABLE_AUTO_UPDATE=true")
+	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("check agy version: %w", err)
 	}
@@ -61,21 +67,19 @@ type agyUsage struct {
 }
 
 func readAgyUsage(p paths, a Account, login bool) (agyUsage, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
-	err := checkAgyVersion(ctx)
-	cancel()
-	if err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), agyUsageTimeout)
+	defer cancel()
+	if err := checkAgyVersion(ctx); err != nil {
 		return agyUsage{}, err
 	}
-	ctx = context.Background()
-	if !login {
-		ctx, cancel = context.WithTimeout(ctx, usageTimeout)
-		defer cancel()
+	if login {
+		ctx = context.Background()
 	}
 	cmd := agyCommand(ctx, p, a, "-p", "/usage", "--output-format", "json", "--log-file", os.DevNull)
 	if login {
 		cmd.Stdin, cmd.Stderr = os.Stdin, os.Stderr
 	} else {
+		cmd.WaitDelay = time.Second
 		cmd.Env = append(cmd.Environ(), "ANTIGRAVITY_REMOTE_OOB_AUTH=true", "BROWSER=/bin/false", "AGY_CLI_DISABLE_AUTO_UPDATE=true")
 	}
 	out, err := cmd.Output()

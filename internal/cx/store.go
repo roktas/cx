@@ -418,14 +418,25 @@ func renameAccount(p paths, selector, newName string, which *provider) error {
 }
 
 func removeAccount(p paths, selector string, which *provider) error {
+	a, err := findAccount(p, selector, which)
+	if err != nil {
+		return err
+	}
+	return removeAccountByID(p, a.ID)
+}
+
+func removeAccountByID(p paths, id string) error {
 	lock, err := lockState(p)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	a, err := findAccount(p, selector, which)
-	if err != nil {
-		return err
+	var a Account
+	if err := readJSON(p.accountMeta(id), &a); err != nil {
+		return fmt.Errorf("read account: %w", err)
+	}
+	if a.ID != id {
+		return fmt.Errorf("account changed: %s", id)
 	}
 	st, err := loadState(p)
 	if err != nil {
@@ -434,5 +445,5 @@ func removeAccount(p paths, selector string, which *provider) error {
 	if st.activeAccountID(a.provider()) == a.ID {
 		return errors.New("cannot remove the active account; switch to another account of the same provider first")
 	}
-	return os.RemoveAll(p.accountDir(a.ID))
+	return os.RemoveAll(p.accountDir(id))
 }

@@ -262,7 +262,7 @@ func TestHelpScreenOpensAndAnyKeyCloses(t *testing.T) {
 			t.Fatalf("? should open help: action=%q overlay=%v", action, v.overlay)
 		}
 	})
-	for _, want := range []string{"cx", "keys", "PgUp", "Ctrl+C", "press any key"} {
+	for _, want := range []string{"cx", "keys", "PgUp", "Ctrl+C", "removal prompt", "press any key"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("help screen missing %q:\n%s", want, out)
 		}
@@ -271,6 +271,29 @@ func TestHelpScreenOpensAndAnyKeyCloses(t *testing.T) {
 		// Every key leaves help, including one that would otherwise quit.
 		if action, _ := applyKey(&v, "q", dashboardLayout{}, false); action != "" || v.overlay != overlayNone {
 			t.Fatalf("any key should close help: action=%q overlay=%v", action, v.overlay)
+		}
+	})
+}
+
+func TestDashboardConfirmsAccountRemoval(t *testing.T) {
+	v := layoutTestView(t, 2, 1, termSize{rows: 24, cols: 100})
+	captureStdout(t, func() {
+		if action, _ := applyKey(&v, "x", dashboardLayout{}, true); action != "" || v.overlay != overlayNone {
+			t.Fatal("removal was available during quota refresh")
+		}
+		applyKey(&v, "x", dashboardLayout{}, false)
+		frame, _ := renderDashboardFrame(v)
+		for _, want := range []string{"Remove account1?", "Codex", "user1@example.com", "y remove · esc cancel"} {
+			if !strings.Contains(plain(frame), want) {
+				t.Fatalf("missing %q in removal prompt:\n%s", want, frame)
+			}
+		}
+		if action, _ := applyKey(&v, "esc", dashboardLayout{}, false); action != "" || v.overlay != overlayNone {
+			t.Fatal("Esc did not cancel removal")
+		}
+		applyKey(&v, "x", dashboardLayout{}, false)
+		if action, _ := applyKey(&v, "y", dashboardLayout{}, false); action != "remove" || v.overlay != overlayNone || v.sel != 1 {
+			t.Fatal("y did not confirm removal of the selected account")
 		}
 	})
 }

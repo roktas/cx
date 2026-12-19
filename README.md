@@ -88,6 +88,9 @@ Press `Enter` on an account to activate it for its provider. Press `←` to fold
 
 Press `s` on an account to open its subscription menu. Select a tier and press `Enter` to save it in cx. Press `Esc` to cancel.
 
+Press `x` to open the removal prompt for the selected account. Press `y` to remove it or `Esc` to cancel.
+Before you remove an active account, switch to another account from the same provider.
+
 With multiple subscriptions, press `d` to set the focused subscription as the default. That subscription supplies the account for `cx run`. It is also the first subscription that `cx auto` tries. Press `?` for all shortcuts.
 
 ### Selecting accounts from the command line

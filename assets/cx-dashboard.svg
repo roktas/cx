@@ -61,8 +61,8 @@
   <text x="327.2" y="273.8" textLength="182.4" fill="#8b949e">enter open/activate</text>
   <text x="538.4" y="273.8" textLength="86.4" fill="#8b949e">r refresh</text>
   <text x="653.6" y="273.8" textLength="134.4" fill="#8b949e">s subscription</text>
-  <text x="816.8" y="273.8" textLength="76.8" fill="#8b949e">b banked</text>
-  <text x="922.4" y="273.8" textLength="76.8" fill="#8b949e">m models</text>
+  <text x="816.8" y="273.8" textLength="76.8" fill="#8b949e">m models</text>
+  <text x="922.4" y="273.8" textLength="76.8" fill="#8b949e">x remove</text>
   <text x="1028" y="273.8" textLength="57.6" fill="#8b949e">? keys</text>
   <text x="1114.4" y="273.8" textLength="57.6" fill="#8b949e">q quit</text>
   </g>

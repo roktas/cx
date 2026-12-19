@@ -128,6 +128,7 @@ const (
 	overlayKeys
 	overlayBanked
 	overlaySubscription
+	overlayRemove
 )
 
 func newDashboardView(p paths, accounts []Account, results []UsageResult, sel int) dashboardView {
@@ -231,7 +232,9 @@ func runDashboard(p paths) error {
 					layout = drawDashboardFrame(v)
 					continue
 				}
-				if next != "switch" && next != "subscription" {
+				switch next {
+				case "switch", "subscription", "remove":
+				default:
 					action = next
 					continue
 				}
@@ -239,9 +242,20 @@ func runDashboard(p paths) error {
 				keys.drain()
 				var rescan bool
 				var err error
-				if next == "subscription" {
+				v.footer = ""
+				switch next {
+				case "remove":
+					id := v.accounts[v.sel].ID
+					if err := removeAccountByID(p, id); err != nil {
+						v.footer = singleLine(err.Error())
+						layout = drawDashboardFrame(v)
+						continue
+					}
+					delete(v.expandedModels, id)
+					rescan, err = reloadDashboardAccounts(p, &v, id)
+				case "subscription":
 					rescan, err = applySubscription(p, &v)
-				} else {
+				case "switch":
 					rescan, err = applySwitch(p, &v)
 				}
 				if err != nil {
@@ -254,8 +268,7 @@ func runDashboard(p paths) error {
 					return nil
 				}
 				if rescan {
-					// The account list itself changed under us, so the carried
-					// results no longer line up with it.
+					// A new account has no quota result to carry forward.
 					action = "refresh"
 					continue
 				}
@@ -300,9 +313,8 @@ func applyDefaultSubscription(p paths, v *dashboardView) error {
 }
 
 // applySwitch makes the selected account active and folds the result back into
-// the view without refetching. It reports rescan when the account list changed
-// under it, which is the one case where the carried-over results no longer line
-// up with the accounts they belong to.
+// the view without refetching. It reports rescan when a new account has
+// no quota result to carry forward.
 func applySwitch(p paths, v *dashboardView) (rescan bool, err error) {
 	if v.sel < 0 || v.sel >= len(v.accounts) {
 		return false, nil
@@ -347,7 +359,7 @@ func reloadDashboardAccounts(p paths, v *dashboardView, id string) (rescan bool,
 	v.accounts = accounts
 	v.results = results
 	v.sel = accountIndex(accounts, id)
-	return rescan || len(accounts) != len(byID), nil
+	return rescan, nil
 }
 
 // countdownInterval redraws the frame often enough that the relative reset times
@@ -427,7 +439,11 @@ func applyKey(v *dashboardView, key string, layout dashboardLayout, refreshing b
 		return "", drawDashboardFrame(*v)
 	}
 	if v.overlay != overlayNone {
+		current := v.overlay
 		v.overlay = overlayNone
+		if current == overlayRemove && key == "y" {
+			return "remove", layout
+		}
 		return "", drawDashboardFrame(*v)
 	}
 	switch key {
@@ -440,6 +456,12 @@ func applyKey(v *dashboardView, key string, layout dashboardLayout, refreshing b
 	case "d":
 		if !refreshing && v.hasSubscriptionGroups() && v.sel >= 0 && v.sel < len(v.accounts) {
 			return "default", layout
+		}
+		return "", layout
+	case "x":
+		if !refreshing && v.sel >= 0 && v.sel < len(v.accounts) && !v.folded(v.accounts[v.sel].subscription()) {
+			v.overlay = overlayRemove
+			return "", drawDashboardFrame(*v)
 		}
 		return "", layout
 	case "s":
@@ -581,6 +603,15 @@ func renderDashboardFrame(v dashboardView) (string, dashboardLayout) {
 		return renderBankedScreen(v), dashboardLayout{}
 	case overlaySubscription:
 		return renderSubscriptionMenu(v), dashboardLayout{}
+	case overlayRemove:
+		account := v.accounts[v.sel]
+		detail := account.provider().label()
+		if account.Email != "" {
+			detail += " · " + account.Email
+		}
+		rows := []string{" " + detail}
+		fit, spacing := overlayFit(len(rows), v.size.rows)
+		return overlayFrame(" Remove "+bold(account.Name)+"?", rows[:fit], v.size, spacing, "y remove · esc cancel"), dashboardLayout{}
 	}
 
 	visible := v.visibleAccounts()
@@ -928,6 +959,9 @@ func dashboardKeys(results []UsageResult, cols int, showDefaultHint bool) string
 			hints = append(hints, keyHint{"d set default", 1})
 		}
 	}
+	if !showDefaultHint {
+		hints = append(hints, keyHint{"x remove", 3})
+	}
 	hints = append(hints, keyHint{"? keys", 0}, keyHint{"q quit", 0})
 
 	render := func() string {
@@ -963,6 +997,7 @@ func renderHelpScreen(size termSize, banked, grouped, models bool) string {
 		{"enter", "switch to the selected account"},
 		{"r", "refresh quota and banked resets"},
 		{"s", "choose a tier for the selected account"},
+		{"x", "open the removal prompt for the selected account"},
 	}
 	if grouped {
 		keys[1][1] = "jump " + fmt.Sprint(pageJump) + " entries"

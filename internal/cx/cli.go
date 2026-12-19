@@ -517,8 +517,8 @@ Providers:
 
 Notes:
   In the dashboard, Enter activates an account and s opens its subscription
-  menu. Tab moves to the next subscription. Press d to set it as default
-  and ? for all shortcuts.
+  menu. Press x and then y to remove the selected account. Tab moves to the
+  next subscription. Press d to set it as default and ? for all shortcuts.
 
   'cx shell-init' checks its parent process, then $SHELL, for bash, zsh, or fish.
   If neither is recognized, it prints Bash/Zsh syntax. Pass a shell name to

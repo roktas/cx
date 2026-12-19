@@ -1,6 +1,7 @@
 package cx
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,5 +151,12 @@ func TestRenameAndRemoveAccount(t *testing.T) {
 	}
 	if _, err := os.Stat(p.accountDir("b")); !os.IsNotExist(err) {
 		t.Fatalf("account dir still exists: %v", err)
+	}
+	writeTestAccount(t, p, Account{ID: "d", Name: "b"})
+	if err := removeAccountByID(p, b.ID); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing account ID, got %v", err)
+	}
+	if _, err := os.Stat(p.accountDir("d")); err != nil {
+		t.Fatalf("removal fell back to an account name: %v", err)
 	}
 }

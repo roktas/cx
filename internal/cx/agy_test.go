@@ -371,7 +371,7 @@ func TestDashboardTogglesExtraAntigravityModels(t *testing.T) {
 	t.Setenv("LC_TIME", "tr_TR")
 	a := Account{ID: "agy", Name: "primary", Email: "primary@example.com", Subscription: agyPro}
 	gemini := autoResult(a, 75, 37)
-	reset := time.Now().Add(2 * time.Hour)
+	reset := time.Now().Add(2*time.Hour + 30*time.Minute)
 	gemini.FiveHour.ResetsAt = reset.Unix()
 	claude := autoResult(a, 42, 90)
 	argon := autoResult(a, 100, 100)
@@ -414,7 +414,7 @@ func TestDashboardTogglesExtraAntigravityModels(t *testing.T) {
 	rows := strings.Split(plainFrame, "\n")
 	for _, want := range [][]string{
 		{"5 hour", "weekly", "banked"},
-		{a.Email, "37%  ↻  " + reset.Local().Format("02.01.2006 15:04"), "75%"},
+		{a.Email, "37%  2h", "75%"},
 		{"Claude and GPT models", "90%", "42%"},
 		{"Gemini 4 Argon", "—", "100%"},
 	} {
@@ -435,7 +435,7 @@ func TestDashboardTogglesExtraAntigravityModels(t *testing.T) {
 	}
 	v.size.cols = 45
 	narrow, _ := renderDashboardFrame(v)
-	if !strings.Contains(plain(narrow), "42%") || strings.Contains(plain(narrow), "↻") {
+	if !strings.Contains(plain(narrow), "42%") || !strings.Contains(plain(narrow), "37%  2h") {
 		t.Fatalf("narrow dashboard quota: %q", narrow)
 	}
 	v.size.cols = 100

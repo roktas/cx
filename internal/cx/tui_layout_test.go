@@ -303,7 +303,7 @@ func TestBankedScreenOpensAndAnyKeyCloses(t *testing.T) {
 	useColor = false
 	defer func() { useColor = old }()
 
-	now := time.Now()
+	now := time.Now().Add(30 * time.Second)
 	v := layoutTestView(t, 3, 1, termSize{rows: 40, cols: 100})
 	v.results[0].BankedLoaded = true
 	v.results[0].BankedResets = []BankedReset{
@@ -328,6 +328,9 @@ func TestBankedScreenOpensAndAnyKeyCloses(t *testing.T) {
 	if n := strings.Count(out, bankedPip); n != 2 {
 		t.Fatalf("want one row per reset, got %d pips:\n%s", n, out)
 	}
+	if !strings.Contains(plain(out), "2h") || !strings.Contains(plain(out), "20d") {
+		t.Fatalf("banked screen did not show the remaining times:\n%s", out)
+	}
 
 	captureStdout(t, func() {
 		if action, _ := applyKey(&v, "q", dashboardLayout{}, false); action != "" || v.overlay != overlayNone {
@@ -345,15 +348,18 @@ func TestDashboardAlignsQuotaColumnsAcrossSubscriptions(t *testing.T) {
 	agy := &v.accounts[2]
 	agy.Subscription = agyPro
 	v.results[2].Account = *agy
-	reset := time.Now().Add(time.Hour).Unix()
+	now := time.Now().Add(30 * time.Second)
+	reset := now.Add(2*time.Hour + 5*time.Minute).Unix()
 	v.results[2].QuotaGroups = []quotaGroup{
 		{Name: "Claude and GPT models", Weekly: WeeklyUsage{UsedPercent: 37, WindowMinutes: 10080, ResetsAt: reset, WindowStarted: true}},
-		{Name: "Gemini Models", Weekly: WeeklyUsage{UsedPercent: 15, WindowMinutes: 10080, ResetsAt: reset, WindowStarted: true}},
+		{Name: "Gemini Models", Weekly: WeeklyUsage{WindowMinutes: 10080, ResetsAt: reset, WindowStarted: true}},
 	}
+	v.results[2].Err = "cached"
 	v.expandedModels = map[string]bool{agy.ID: true}
 	v.results[0].Primed = true
 	v.results[0].FiveHour = &WeeklyUsage{UsedPercent: 90.6, WindowMinutes: 300, ResetsAt: reset, WindowStarted: true}
 	v.results[1].FiveHour = &WeeklyUsage{WindowMinutes: 300, ResetsAt: reset, WindowStarted: true}
+	v.results[0].Usage.ResetsAt = reset
 	v.results[0].BankedLoaded = true
 	v.results[0].BankedResets = []BankedReset{{ID: "a", ExpiresAt: time.Now().Add(9 * 24 * time.Hour).Format(time.RFC3339)}}
 
@@ -398,29 +404,30 @@ func TestDashboardAlignsQuotaColumnsAcrossSubscriptions(t *testing.T) {
 		t.Fatalf("the email and model must align:\n%s\n%s", agyQuota, modelRow)
 	}
 	codexQuota := lines[layout.headerRows[0]-1]
-	if got, want := cellIndex(codexQuota, "1 left"), cellIndex(codexHeading, "banked"); got < 0 || got != want {
+	if got, want := cellIndex(codexQuota, "   1 "), cellIndex(codexHeading, "banked"); got < 0 || got != want {
 		t.Fatalf("Codex banked count belongs in the banked column: %q", codexQuota)
 	}
 	for _, sample := range []struct{ row, value, heading string }{
 		{codexQuota, "9%", "5 hour"},
 		{lines[layout.headerRows[1]-1], "100%", "5 hour"},
 		{codexQuota, "90%", "weekly"},
-		{agyQuota, "85%", "weekly"},
-		{modelRow, "63%", "weekly"},
+		{agyQuota, "~100%", "weekly"},
+		{modelRow, "~63%", "weekly"},
 	} {
 		col := cellIndex(codexHeading, sample.heading)
-		if got := cellIndex(sample.row, sample.value); got != col {
-			t.Fatalf("%s should start at column %d, got %d: %q", sample.value, col, got, sample.row)
+		if got, want := cellIndex(sample.row, sample.value)+len(sample.value)-1, col+quotaValueWidth-1; got != want {
+			t.Fatalf("%s should end at column %d, got %d: %q", sample.value, want, got, sample.row)
 		}
 		cells := []rune(sample.row)
-		if marker := col + 5; marker >= len(cells) || !strings.HasPrefix(string(cells[marker:]), "↻  ") {
-			t.Fatalf("reset marker should start at column %d and leave space before the time: %q", marker, sample.row)
+		start := col + quotaValueWidth + 1
+		if end := start + quotaCountdownWidth; end > len(cells) || string(cells[start:end]) != " 2h 05m" {
+			t.Fatalf("remaining time should align at column %d: %q", start, sample.row)
 		}
 	}
 	v.size.cols = 70
 	frame, layout = renderDashboardFrame(v)
 	codexQuota = strings.Split(plain(frame), "\n")[layout.headerRows[0]-1]
-	if !strings.Contains(codexQuota, "1 left") {
+	if !strings.Contains(codexQuota, "   1 ") {
 		t.Fatalf("a narrow banked column should show the count: %q", codexQuota)
 	}
 }
@@ -447,7 +454,7 @@ func TestBankedKeyIsInertWithoutAnyBankedResets(t *testing.T) {
 	if strings.Contains(frame, "b banked") {
 		t.Fatalf("the footer should not offer a key that does nothing:\n%s", frame)
 	}
-	if help := renderHelpScreen(v.size, bankedUIActive(v.results), false, false); strings.Contains(help, "banked reset dates") {
+	if help := renderHelpScreen(v.size, bankedUIActive(v.results), false, false); strings.Contains(help, "time left on banked resets") {
 		t.Fatalf("the help screen should not list it either:\n%s", help)
 	}
 
@@ -702,7 +709,7 @@ func TestDashboardAlignsSelectedAndUnselectedQuotaRows(t *testing.T) {
 		heading := rows[layout.headerRows[0]-2]
 		for _, row := range layout.headerRows {
 			line := rows[row-1]
-			if got, want := cellIndex(line, "90%"), cellIndex(heading, "weekly"); got < 0 || got != want {
+			if got, want := cellIndex(line, "90%")+len("90%")-1, cellIndex(heading, "weekly")+quotaValueWidth-1; got != want {
 				t.Fatalf("%d cells: weekly quota column %d, want %d:\n%s", cols, got, want, frame)
 			}
 		}
@@ -725,7 +732,7 @@ func TestDashboardAlignsAccountNamesWhenEmailIsMissing(t *testing.T) {
 	col := cellIndex(rows[layout.headerRows[0]-2], "weekly")
 	for i, a := range v.accounts {
 		line := rows[layout.headerRows[i]-1]
-		if !strings.Contains(line, a.Name) || col < 0 || cellIndex(line, "90%") != col {
+		if !strings.Contains(line, a.Name) || col < 0 || cellIndex(line, "90%")+len("90%")-1 != col+quotaValueWidth-1 {
 			t.Fatalf("account name and quota must fit in their columns:\n%s", frame)
 		}
 	}

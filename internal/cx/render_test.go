@@ -186,7 +186,7 @@ func TestExhaustedWindowStartStaysOneQuietLine(t *testing.T) {
 		t.Fatalf("dashboard repeats the skip note:\n%s", frame)
 	}
 	if !slices.ContainsFunc(strings.Split(frame, "\n"), func(line string) bool {
-		return strings.Contains(plain(line), a.Email) && strings.Contains(line, "Starts after reset") && strings.Contains(line, "0%")
+		return strings.Contains(plain(line), a.Email) && strings.Contains(line, "After reset") && strings.Contains(line, "0%")
 	}) {
 		t.Fatalf("dashboard should report the status in the quota cell:\n%s", frame)
 	}

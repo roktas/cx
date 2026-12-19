@@ -49,8 +49,8 @@ const fontStack = "'JetBrains Mono','JetBrainsMono Nerd Font','SF Mono',SFMono-R
 const (
 	labelCol    = 6
 	fiveHourCol = 29
-	weeklyCol   = 55
-	bankedCol   = 81
+	weeklyCol   = 44
+	bankedCol   = 59
 )
 
 type canvas struct {
@@ -196,7 +196,7 @@ func main() {
 	c.headers(row)
 	row = c.draw(row+2, account{
 		email: "work@example.com", live: true,
-		fiveHour: "78%  ↻  23.11.2026 15:20", weekly: "92%  ↻  27.11.2026 10:00", banked: "—",
+		fiveHour: "  78%  2h 25m", weekly: "  92%  3d 21h", banked: "    —",
 	})
 	row++
 
@@ -206,12 +206,12 @@ func main() {
 	c.text(row, 11, "Plus · default", dim, false)
 	row = c.draw(row+2, account{
 		email: "you@example.com", live: true, selected: true,
-		fiveHour: "9%   ↻  23.11.2026 17:50", weekly: "88%  ↻  26.11.2026 13:39",
-		banked: "2 left   25.11.2026 17:50 · in 2d",
+		fiveHour: "   9%  4h 55m", weekly: "  88%  3d",
+		banked: "   2   2d",
 	})
 	row = c.draw(row, account{
 		email:    "other@example.com",
-		fiveHour: "Starts after reset", weekly: "0%   ↻  27.11.2026 09:40", banked: "0 left",
+		fiveHour: "After reset", weekly: "   0%  3d 20h", banked: "   0",
 	})
 	c.text(row+1, 1, "↑/↓ select   ←/→ fold/unfold   enter open/activate   r refresh   s subscription   m models   x remove   ? keys   q quit", dim, false)
 	rows := row + 2

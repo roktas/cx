@@ -243,18 +243,6 @@ func localDateLayout(locale string) string {
 	}
 }
 
-// resetTextCompact gives the countdown shown in the dashboard.
-func resetTextCompact(epoch int64, now time.Time) string {
-	if epoch <= 0 {
-		return "unknown"
-	}
-	d := time.Unix(epoch, 0).Local().Sub(now)
-	if d <= 0 {
-		return "now"
-	}
-	return "in " + relativeDuration(d)
-}
-
 func resetText(epoch int64, now time.Time) string {
 	if epoch <= 0 {
 		return "unknown"
@@ -344,32 +332,40 @@ func usageLines(r UsageResult) []string {
 }
 
 type quotaColumns struct {
-	labelWidth, windowWidth, bankedWidth int
+	labelWidth, windowWidth int
 }
 
 const (
 	quotaColumnGap      = "  "
 	quotaWindowMinWidth = len("5 hour")
-	quotaWindowMaxWidth = 37
-	bankedCountWidth    = len("99 left")
-	bankedMinDateWidth  = bankedCountWidth + len(quotaColumnGap) + len("01-02 15:04")
-	bankedCountdownMin  = len("   in 29d")
-	bankedCountdownMax  = len("   in 29d 23h")
-	bankedMaxWidth      = bankedCountWidth + len(quotaColumnGap) + len("2006-01-02 15:04") + bankedCountdownMax
+	quotaValueWidth     = len("~100%")
+	quotaCountdownWidth = len("29d 23h")
+	quotaWindowMaxWidth = quotaValueWidth + 1 + quotaCountdownWidth
 )
 
-func newQuotaColumns(cols, labelWidth int, bankedDates bool) quotaColumns {
+func newQuotaColumns(cols, labelWidth int) quotaColumns {
 	if cols <= 0 {
 		cols = 136
 	}
 	gaps := 3 * len(quotaColumnGap)
-	bankedWidth := max(8, min(bankedCountWidth+len("   99?"), cols/5))
-	if bankedDates && cols/3+1 >= bankedMinDateWidth {
-		bankedWidth = min(bankedMaxWidth, cols/3+1)
+	labelWidth = max(1, min(labelWidth, cols/3, max(8, cols-gaps-3*quotaWindowMaxWidth)))
+	windowWidth := min(quotaWindowMaxWidth, max(quotaWindowMinWidth, (cols-labelWidth-gaps)/3))
+	return quotaColumns{labelWidth, windowWidth}
+}
+
+func quotaCountdown(d time.Duration, width int) string {
+	first, second, _ := strings.Cut(relativeDuration(d), " ")
+	majorWidth := min(3, width-3)
+	if width < 5 || len(first) > majorWidth && !strings.HasSuffix(first, "m") {
+		if len(first) > width {
+			return ""
+		}
+		return fmt.Sprintf("%*s", width, first)
 	}
-	labelWidth = max(1, min(labelWidth, cols/3, cols-bankedWidth-gaps-2*quotaWindowMinWidth))
-	windowWidth := min(quotaWindowMaxWidth, max(quotaWindowMinWidth, (cols-labelWidth-bankedWidth-gaps)/2))
-	return quotaColumns{labelWidth, windowWidth, bankedWidth}
+	if strings.HasSuffix(first, "m") {
+		first, second = "", first
+	}
+	return fmt.Sprintf("%*s%*s%3s", majorWidth, first, max(0, width-6), "", second)
 }
 
 func (c quotaColumns) quotaCells(fiveHour, weekly, banked string) string {
@@ -377,7 +373,7 @@ func (c quotaColumns) quotaCells(fiveHour, weekly, banked string) string {
 		s = fitCells(s, c.windowWidth)
 		return s + strings.Repeat(" ", max(0, c.windowWidth-visibleCells(s)))
 	}
-	return cell(fiveHour) + quotaColumnGap + cell(weekly) + quotaColumnGap + fitCells(banked, c.bankedWidth)
+	return cell(fiveHour) + quotaColumnGap + cell(weekly) + quotaColumnGap + fitCells(banked, c.windowWidth)
 }
 
 func (c quotaColumns) heading(indent int, label string) []string {
@@ -400,58 +396,47 @@ func hasModelDetails(r UsageResult) bool {
 	})
 }
 
-func (c quotaColumns) rows(r UsageResult, dateLayout string, expanded bool) (string, []string) {
+func (c quotaColumns) rows(r UsageResult, expanded bool) (string, []string) {
 	groups := r.QuotaGroups
 	if len(groups) == 0 {
 		groups = []quotaGroup{{Weekly: r.Usage, FiveHour: r.FiveHour}}
 	}
 	now := time.Now()
-	if dateLayout == "" {
-		dateLayout = localDateLayout(localeName())
-	}
-	shortDateLayout := strings.NewReplacer("2006/", "", "2006-", "", "/2006", "", ".2006", "").Replace(dateLayout)
+	missing := dim(fmt.Sprintf("%*s", quotaValueWidth, "—"))
 	window := func(u *WeeklyUsage) string {
 		if u == nil || u.WindowMinutes <= 0 && u.FetchedAt.IsZero() {
-			return dim("—")
+			return missing
 		}
 		left := clamp(100-u.UsedPercent, 0, 100)
 		value := fmt.Sprintf("%.0f%%", left)
 		if r.Account.provider() == providerAgy && r.Err != "" {
 			value = "~" + value
 		}
-		pct := quotaColor(left, value)
-		room := c.windowWidth - len(value)
+		pct := strings.Repeat(" ", quotaValueWidth-len(value)) + quotaColor(left, value)
+		room := c.windowWidth - quotaValueWidth - 1
 		if looksLikeUnstartedWindow(*u, now) {
 			if r.PrimeSkipped != "" {
-				for _, status := range []string{"Starts after reset", "After reset", "Wait"} {
+				for _, status := range []string{"After reset", "Wait"} {
 					if len(status) <= c.windowWidth {
 						return dim(status)
 					}
 				}
 			}
-			if room >= len(" · not started") {
-				return pct + dim(" · not started")
+			if room >= len("idle") {
+				return pct + " " + dim(fmt.Sprintf("%*s", room, "idle"))
 			}
 			return pct
 		}
 		if u.ResetsAt <= 0 {
+			if room > 0 {
+				return pct + " " + dim(fmt.Sprintf("%*s", room, "?"))
+			}
 			return pct
 		}
-		countdown := resetTextCompact(u.ResetsAt, now)
-		const percentWidth = len("100%")
-		const resetMark = " ↻  "
-		reset := time.Unix(u.ResetsAt, 0).Local()
-		full := reset.Format(dateLayout)
-		details := []string{full + " · " + countdown, full, reset.Format(shortDateLayout), countdown}
-		for _, detail := range details {
-			if percentWidth+visibleCells(resetMark)+visibleCells(detail) <= c.windowWidth {
-				return padStyled(pct, value, percentWidth) + dim(resetMark+detail)
-			}
-		}
-		return pct
+		return pct + " " + dim(quotaCountdown(time.Unix(u.ResetsAt, 0).Sub(now), room))
 	}
 
-	banked := dashboardBankedSummary(r, now, c.bankedWidth, dateLayout, shortDateLayout)
+	banked := dashboardBankedSummary(r, now, c.windowWidth)
 	if r.Err != "" && len(r.QuotaGroups) == 0 && r.FiveHour == nil {
 		status := red("Unavailable")
 		if refreshing, _ := refreshingStatus(r.Err); refreshing {
@@ -461,7 +446,7 @@ func (c quotaColumns) rows(r UsageResult, dateLayout string, expanded bool) (str
 		}
 		return c.quotaCells(status, window(&r.Usage), banked), nil
 	}
-	accountQuota := c.quotaCells(dim("—"), dim("—"), banked)
+	accountQuota := c.quotaCells(missing, missing, banked)
 	var lines []string
 	for _, group := range groups {
 		accountRow := group.Name == "" || r.Account.provider() == providerAgy && isGeminiModels(group)
@@ -479,47 +464,25 @@ func (c quotaColumns) rows(r UsageResult, dateLayout string, expanded bool) (str
 	return accountQuota, lines
 }
 
-func dashboardBankedSummary(r UsageResult, now time.Time, width int, dateLayout, shortDateLayout string) string {
+func dashboardBankedSummary(r UsageResult, now time.Time, width int) string {
 	if r.BankedErr != "" {
 		return yellow("error")
 	}
 	if !r.BankedLoaded {
-		return dim("—")
+		return dim(fmt.Sprintf("%*s", quotaValueWidth, "—"))
 	}
 	resets := bankedAvailable(r.BankedResets, now)
-	count := bankedCount(resets)
-	if visibleCells(count) > width {
-		count = strings.Replace(count, " left", "", 1)
+	count := fmt.Sprintf("%*d", quotaValueWidth-1, len(resets))
+	if bankedUndated(resets) > 0 {
+		count += "?"
+	} else {
+		count += " "
 	}
 	earliest := nextBankedExpiry(resets, now)
 	if earliest.IsZero() {
-		return count
+		return strings.TrimRight(count, " ")
 	}
-
-	room := width - bankedCountWidth - len(quotaColumnGap)
-	if room < len(shortDateLayout) {
-		return count
-	}
-	if visibleCells(count) > bankedCountWidth {
-		shortCount := strings.Replace(count, " left", "", 1)
-		if visibleCells(shortCount) > bankedCountWidth {
-			return count
-		}
-		count = shortCount
-	}
-	if room < len(dateLayout) || room < len(dateLayout)+bankedCountdownMax && room >= len(shortDateLayout)+bankedCountdownMin {
-		dateLayout = shortDateLayout
-	}
-	detail := earliest.Local().Format(dateLayout)
-	remaining := relativeDuration(earliest.Sub(now))
-	const lead = " · in "
-	if len(detail)+visibleCells(lead)+len(remaining) > room {
-		remaining, _, _ = strings.Cut(remaining, " ")
-	}
-	if len(detail)+visibleCells(lead)+len(remaining) <= room {
-		detail += lead + remaining
-	}
-	return padCell(count, bankedCountWidth) + quotaColumnGap + dim(detail)
+	return count + " " + dim(quotaCountdown(earliest.Sub(now), width-quotaValueWidth-1))
 }
 
 func nextBankedExpiry(resets []BankedReset, now time.Time) time.Time {

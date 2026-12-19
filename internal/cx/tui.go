@@ -71,7 +71,6 @@ type dashboardView struct {
 	footer         string
 	size           termSize
 	refreshedAt    time.Time
-	dateLayout     string
 	overlay        overlay
 	tierSel        int
 	foldedGroups   map[subscription]bool
@@ -135,7 +134,7 @@ func newDashboardView(p paths, accounts []Account, results []UsageResult, sel in
 	st, _ := loadState(p)
 	return dashboardView{
 		state: st, accounts: accounts, results: results, sel: sel,
-		size: terminalSize(), dateLayout: localDateLayout(localeName()),
+		size: terminalSize(),
 	}
 }
 
@@ -891,11 +890,7 @@ func (v dashboardView) quotaColumns() quotaColumns {
 	if cols > 0 {
 		cols = max(1, cols-v.quotaIndent())
 	}
-	now := time.Now()
-	bankedDates := slices.ContainsFunc(v.results, func(r UsageResult) bool {
-		return r.BankedLoaded && r.BankedErr == "" && !nextBankedExpiry(r.BankedResets, now).IsZero()
-	})
-	return newQuotaColumns(cols, width, bankedDates)
+	return newQuotaColumns(cols, width)
 }
 
 // accountBlock renders one account as the lines it occupies, so the frame can be
@@ -905,7 +900,7 @@ func accountBlock(v dashboardView, i int, columns quotaColumns) []string {
 	r := v.results[i]
 	active := r.Account.ID == v.state.activeAccountID(r.Account.provider())
 	padding := strings.Repeat(" ", v.quotaIndent()-4)
-	quota, lines := columns.rows(r, v.dateLayout, v.expandedModels[r.Account.ID])
+	quota, lines := columns.rows(r, v.expandedModels[r.Account.ID])
 	if !active {
 		quota = neutralLine(quota, !selected)
 	}
@@ -1048,7 +1043,7 @@ func renderHelpScreen(size termSize, banked, grouped, models bool) string {
 		)
 	}
 	if banked {
-		keys = append(keys, [2]string{"b", "show Codex banked reset dates"})
+		keys = append(keys, [2]string{"b", "show time left on banked resets"})
 	}
 	if models {
 		keys = append(keys, [2]string{"m", "show / hide extra models for the selected account"})
@@ -1174,7 +1169,12 @@ func renderBankedScreen(v dashboardView) string {
 			}
 			rows = append(rows, row{text: head + dim(bankedCount(resets))})
 			for _, reset := range resets {
-				rows = append(rows, row{text: "     " + bankedDetailRow(reset, now), reset: true})
+				detail := dim(bankedPip) + "  " + dim(fmt.Sprintf("%*s", quotaCountdownWidth, "?"))
+				if expiry, ok := bankedExpiry(reset.ExpiresAt); ok {
+					d := expiry.Sub(now)
+					detail = bankedPipStyle(d).apply(bankedPip) + "  " + dim(quotaCountdown(d, quotaCountdownWidth))
+				}
+				rows = append(rows, row{text: "     " + detail, reset: true})
 			}
 		}
 	}

@@ -45,11 +45,44 @@ func TestNarrowDashboardKeepsTheRelativeResetTime(t *testing.T) {
 	useColor = false
 	defer func() { useColor = old }()
 
-	v := layoutTestView(t, 1, 0, termSize{cols: 76})
-	v.results[0].Usage.ResetsAt = time.Now().Add(2*time.Hour + 30*time.Minute).Unix()
-	frame, _ := renderDashboardFrame(v)
-	if !strings.Contains(frame, "90%  ↻  in 2h") {
-		t.Fatalf("narrow dashboard should keep the countdown in the weekly column:\n%s", frame)
+	v := layoutTestView(t, 2, 0, termSize{})
+	now := time.Now().Add(30 * time.Second)
+	weekly := WeeklyUsage{UsedPercent: 43, WindowMinutes: 10080, WindowStarted: true, ResetsAt: now.Add(3*24*time.Hour + 4*time.Hour).Unix()}
+	five := WeeklyUsage{UsedPercent: 0, WindowMinutes: 300, WindowStarted: true, ResetsAt: now.Add(2*time.Hour + 30*time.Minute).Unix()}
+	v.results[0].Usage, v.results[0].FiveHour = weekly, &five
+	v.results[0].BankedLoaded = true
+	v.results[0].BankedResets = []BankedReset{{ExpiresAt: now.Add(8 * 24 * time.Hour).Format(time.RFC3339)}}
+	v.accounts[1].Subscription = agyPro
+	v.results[1] = UsageResult{Account: v.accounts[1], QuotaGroups: []quotaGroup{{Name: "Gemini Models", Weekly: weekly, FiveHour: &five}}}
+	for _, cols := range []int{54, 60, 76, 100, 120, 160} {
+		v.size.cols = cols
+		frame, layout := renderDashboardFrame(v)
+		rows := strings.Split(frame, "\n")
+		for _, row := range layout.headerRows {
+			line := rows[row-1]
+			for _, want := range []string{"100%", "2h", "30m", "57%", "3d", "4h"} {
+				if !strings.Contains(line, want) {
+					t.Fatalf("%d columns: missing %q in quota row:\n%s", cols, want, frame)
+				}
+			}
+		}
+	}
+}
+
+func TestQuotaCountdownAlignment(t *testing.T) {
+	for _, sample := range []struct {
+		duration time.Duration
+		want     string
+	}{
+		{0, "     0m"},
+		{9 * time.Minute, "     9m"},
+		{2*time.Hour + 5*time.Minute, " 2h 05m"},
+		{24*time.Hour + 3*time.Hour, " 1d  3h"},
+		{10*24*time.Hour + 20*time.Hour, "10d 20h"},
+	} {
+		if got := quotaCountdown(sample.duration, quotaCountdownWidth); got != sample.want {
+			t.Errorf("%s: got %q, want %q", sample.duration, got, sample.want)
+		}
 	}
 }
 

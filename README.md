@@ -78,7 +78,7 @@ cx version
 
 The dashboard groups accounts by subscription. If you have one subscription, the dashboard shows a single list. If you have more than one, groups start open and appear in alphabetical order. A cyan bar marks the selected row. A green name marks the active account for each provider. Outside the selected row, the active account also has a green dot.
 
-Each account uses one row by default. The row shows the email address and the quota for Codex or Gemini Models. If the email address is unavailable, the row shows the account name. A blank line separates groups and follows each open group heading. The table shows one set of `5 hour`, `weekly`, and `banked` headings. The `↻` symbol marks the reset time.
+Each account uses one row by default. The row shows the email address and the quota for Codex or Gemini Models. If the email address is unavailable, the row shows the account name. A blank line separates groups and follows each open group heading. The table shows one set of `5 hour`, `weekly`, and `banked` headings. The quota columns show the percentage left and the time until the next reset. A question mark indicates that the reset time is unknown.
 
 The dashboard refreshes Antigravity quota every 30 seconds when idle. Press `r` to refresh all accounts. A `~` before an Antigravity percentage marks cached data. The footer shows the age of the quota for the selected Antigravity account.
 
@@ -172,7 +172,7 @@ The dashboard and `cx status` start unused Codex quota windows with a minimal re
 
 ### Banked resets
 
-The `banked` column shows how many Codex resets remain. If there is room, it shows the earliest known expiry and the time left. If any resets remain, press `b` for the full dates. `cx status` shows the dates and a 30-day timeline.
+The `banked` column shows how many Codex resets remain and the time until the earliest known expiry. A question mark beside the count means that one or more resets have an unknown expiry. Press `b` to see the time left for each reset. `cx status` shows the dates and a 30-day timeline.
 
 ```
 banked  ─────┼●───┼────┼────┼─       1 left   next in 8d 23h

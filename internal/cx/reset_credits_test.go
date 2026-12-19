@@ -163,7 +163,6 @@ func TestBankedDashboardLineStaysOneLine(t *testing.T) {
 		})
 	}
 	v := layoutTestView(t, 2, 0, termSize{cols: 120})
-	v.dateLayout = "2006-01-02 15:04"
 	v.results[0].BankedLoaded = true
 	v.results[0].BankedResets = resets
 	v.results[1].BankedLoaded = true
@@ -171,20 +170,20 @@ func TestBankedDashboardLineStaysOneLine(t *testing.T) {
 	frame, layout := renderDashboardFrame(v)
 	lines := strings.Split(frame, "\n")
 	line := lines[layout.headerRows[0]-1]
-	_, quotas, _ := strings.Cut(line, v.accounts[0].Email)
-	expiry := now.Add(48*time.Hour + 3*time.Hour + 15*time.Minute).Local()
-	date := expiry.Format(v.dateLayout)
-	if !strings.Contains(quotas, "12 left") || !strings.Contains(quotas, date+" · in 2d 3h") {
-		t.Fatalf("expected the banked count, first future expiry, and countdown on the account row: %q", line)
+	if !strings.Contains(line, "  12   2d  3h") {
+		t.Fatalf("expected the banked count and remaining time on the account row: %q", line)
 	}
-	if got, want := cellIndex(lines[layout.headerRows[1]-1], date), cellIndex(line, date); got != want {
-		t.Fatalf("the expiry dates should align across different counts:\n%s", frame)
+	if got, want := cellIndex(lines[layout.headerRows[1]-1], "2d"), cellIndex(line, "2d"); got != want {
+		t.Fatalf("the countdowns should align across different counts:\n%s", frame)
+	}
+	if got, want := cellIndex(lines[layout.headerRows[1]-1], "1   2d"), cellIndex(line, "12   2d")+1; got != want {
+		t.Fatalf("the banked count should align across different counts:\n%s", frame)
 	}
 	v.size.cols = 70
 	frame, layout = renderDashboardFrame(v)
 	line = strings.Split(frame, "\n")[layout.headerRows[0]-1]
-	if !strings.Contains(line, "12 left") || !strings.Contains(line, expiry.Format("01-02 15:04")) {
-		t.Fatalf("expected the count and a shorter expiry date in a narrow terminal: %q", line)
+	if !strings.Contains(line, "  12   2d  3h") {
+		t.Fatalf("expected the count and remaining time in a narrow terminal: %q", line)
 	}
 }
 
@@ -323,7 +322,7 @@ func TestBankedLineNamesUndatedResets(t *testing.T) {
 	if !strings.Contains(line, "2 left · 1?") {
 		t.Fatalf("line=%q", line)
 	}
-	if narrow := dashboardBankedSummary(UsageResult{BankedLoaded: true, BankedResets: resets}, now, 8, "2006-01-02 15:04", "01-02 15:04"); narrow != "2 · 1?" {
+	if narrow := dashboardBankedSummary(UsageResult{BankedLoaded: true, BankedResets: resets}, now, 8); !strings.HasPrefix(narrow, "   2?") {
 		t.Fatalf("narrow banked count=%q", narrow)
 	}
 }
@@ -338,17 +337,15 @@ func TestBankedSummaryShortensItsCountdownToFit(t *testing.T) {
 		{ID: "a", ExpiresAt: now.Add(6*24*time.Hour + 15*time.Hour).Format(time.RFC3339)},
 		{ID: "b", ExpiresAt: now.Add(20 * 24 * time.Hour).Format(time.RFC3339)},
 	}}
-	const full, short = "2006-01-02 15:04", "01-02 15:04"
-	expiry := now.Add(6*24*time.Hour + 15*time.Hour).Local()
 	for _, sample := range []struct {
 		width int
 		want  string
 	}{
-		{38, "2 left   " + expiry.Format(full) + " · in 6d 15h"},
-		{29, "2 left   " + expiry.Format(short) + " · in 6d"},
-		{8, "2 left"},
+		{13, "   2   6d 15h"},
+		{12, "   2   6d15h"},
+		{8, "   2  6d"},
 	} {
-		if got := dashboardBankedSummary(r, now, sample.width, full, short); got != sample.want {
+		if got := dashboardBankedSummary(r, now, sample.width); got != sample.want {
 			t.Fatalf("width %d: got %q, want %q", sample.width, got, sample.want)
 		}
 	}
@@ -367,15 +364,14 @@ func TestExpiredResetsLeaveTheWholeBankedLine(t *testing.T) {
 	}
 	r := UsageResult{BankedLoaded: true, BankedResets: []BankedReset{at(-2 * time.Hour), at(10 * 24 * time.Hour)}}
 
-	const full, short = "2006-01-02 15:04", "01-02 15:04"
-	if summary := dashboardBankedSummary(r, now, 38, full, short); !strings.HasPrefix(summary, "1 left") || !strings.HasSuffix(summary, " · in 10d") {
+	if summary := dashboardBankedSummary(r, now, 13); strings.Join(strings.Fields(summary), " ") != "1 10d" {
 		t.Fatalf("expired reset should be off the count: %q", summary)
 	}
 	if lines := bankedStatusLines(r, "  "); len(lines) != 2 || strings.Count(lines[0], bankedPip) != 1 {
 		t.Fatalf("status should list the axis and the one live reset: %q", lines)
 	}
 	gone := UsageResult{BankedLoaded: true, BankedResets: []BankedReset{at(-2 * time.Hour)}}
-	if summary := dashboardBankedSummary(gone, now, 12, full, short); summary != "0 left" {
+	if summary := dashboardBankedSummary(gone, now, 12); summary != "   0" {
 		t.Fatalf("expired resets should count as zero: %q", summary)
 	}
 	if lines := bankedStatusLines(gone, "  "); len(lines) != 0 {

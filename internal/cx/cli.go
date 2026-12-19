@@ -224,20 +224,17 @@ func registerAccount(p paths, command string, args []string) error {
 		sub = ""
 	}
 	if which == providerAgy {
-		if opts.expectedEmail != "" {
-			return errors.New("--expect supports only Codex accounts")
-		}
 		if len(opts.names) == 0 {
 			if !initializing {
 				return errors.New("usage: cx add NAME --provider agy")
 			}
 			name = primaryAccountName
 		}
-		a, err := addAgyAccount(p, name, sub, initializing)
+		a, err := addAgyAccount(p, name, opts.expectedEmail, sub, initializing)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%s added %s [%s]", green("✓"), a.Name, a.subscription().label())
+		fmt.Printf("%s added %s (%s) [%s]", green("✓"), a.Name, a.Email, a.subscription().label())
 		if !initializing {
 			fmt.Print(" and switched to it")
 		}
@@ -480,7 +477,7 @@ Usage:
   cx status [NAME] [--provider PROVIDER] [--subscription TIER] [--json]
                                      show live quotas for all accounts or a selection
   cx add [NAME] [--provider codex] [--subscription TIER] [--expect EMAIL]
-  cx add NAME --provider agy [--subscription TIER]
+  cx add NAME --provider agy [--subscription TIER] [--expect EMAIL]
                                      sign in and add the account
   cx init [--provider codex] [--subscription TIER]
   cx init [NAME] --provider agy [--subscription TIER]
@@ -534,8 +531,9 @@ Notes:
   Bash/Zsh: eval "$(cx shell-init)"
   Fish:     cx shell-init | source
 
-  Use --expect EMAIL with 'cx add' or 'cx relogin' to reject a device-auth
-  login to the wrong ChatGPT account before its credential is saved.
+  Use --expect EMAIL with 'cx add' to match the email from Codex or Antigravity.
+  If the email differs, cx rejects the sign-in before it saves the credential.
+  'cx relogin' also accepts --expect EMAIL for Codex accounts.
 `)
 }
 

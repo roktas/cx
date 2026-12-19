@@ -173,7 +173,7 @@ func fetchAgyUsage(p paths, a Account) UsageResult {
 	return r
 }
 
-func addAgyAccount(p paths, name string, sub subscription, existing bool) (Account, error) {
+func addAgyAccount(p paths, name, expectedEmail string, sub subscription, existing bool) (Account, error) {
 	if err := validateName(name); err != nil {
 		return Account{}, err
 	}
@@ -228,6 +228,9 @@ func addAgyAccount(p paths, name string, sub subscription, existing bool) (Accou
 	}()
 	if !existing {
 		fmt.Println("Sign in with the Google account for " + name + ".")
+		if expectedEmail != "" {
+			fmt.Printf("%s expected account: %s\n", dim("→"), expectedEmail)
+		}
 	}
 	usage, err := readAgyUsage(p, a, !existing)
 	if err != nil {
@@ -258,6 +261,9 @@ func addAgyAccount(p paths, name string, sub subscription, existing bool) (Accou
 	}
 	credential, email, err := readAgyCredential(p, a)
 	if err != nil {
+		return Account{}, err
+	}
+	if err := verifyExpectedEmail(email, expectedEmail); err != nil {
 		return Account{}, err
 	}
 	if err := checkAccount(email); err != nil {

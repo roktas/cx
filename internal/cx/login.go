@@ -28,16 +28,16 @@ func runDeviceAuth(home string) error {
 	return cmd.Run()
 }
 
-func verifyExpectedEmail(ident authIdentity, expectedEmail string) error {
+func verifyExpectedEmail(email, expectedEmail string) error {
 	expectedEmail = strings.TrimSpace(expectedEmail)
 	if expectedEmail == "" {
 		return nil
 	}
-	if ident.Email == "" {
+	if email == "" {
 		return fmt.Errorf("authenticated account did not expose an email; expected %s; credential was not saved", expectedEmail)
 	}
-	if !strings.EqualFold(ident.Email, expectedEmail) {
-		return fmt.Errorf("authenticated as %s, expected %s; credential was not saved", ident.Email, expectedEmail)
+	if !strings.EqualFold(email, expectedEmail) {
+		return fmt.Errorf("authenticated as %s, expected %s; credential was not saved", email, expectedEmail)
 	}
 	return nil
 }
@@ -67,7 +67,7 @@ func addAccount(p paths, requestedName, expectedEmail string, sub subscription) 
 	if err != nil {
 		return Account{}, err
 	}
-	if err := verifyExpectedEmail(ident, expectedEmail); err != nil {
+	if err := verifyExpectedEmail(ident.Email, expectedEmail); err != nil {
 		return Account{}, err
 	}
 	if err := verifySubscription(sub, ident.Tier); err != nil {
@@ -155,7 +155,7 @@ func reloginAccount(p paths, selector, expectedEmail string) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	if err := verifyExpectedEmail(ident, expectedEmail); err != nil {
+	if err := verifyExpectedEmail(ident.Email, expectedEmail); err != nil {
 		return Account{}, err
 	}
 	if ident.AccountID != a.AccountID || (a.Email != "" && !strings.EqualFold(a.Email, ident.Email)) {

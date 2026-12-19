@@ -263,7 +263,7 @@ func TestHandleAutoKeepsThenSwitchesWithoutStartingWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TEST_AGY_WEEKLY", "0.01")
-	if _, err := addAgyAccount(p, "google", "", true); err != nil {
+	if _, err := addAgyAccount(p, "google", "", "", true); err != nil {
 		t.Fatal(err)
 	}
 	quotas["acct-a"] = usage{weekly: 100, fiveHour: 50}

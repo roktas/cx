@@ -187,11 +187,14 @@ func TestAgyProfilesRemainSeparate(t *testing.T) {
 		os.Stdin = stdin
 		terminal.Close()
 	})
-	a, err := addAgyAccount(p, "work", "", false)
+	if err := registerAccount(p, "add", []string{"work", "--provider", "agy", "--expect", "TEST@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := findAccount(p, "work", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addAgyAccount(p, "duplicate", "", false); err == nil || !strings.Contains(err.Error(), "already registered as work") {
+	if _, err := addAgyAccount(p, "duplicate", "", "", false); err == nil || !strings.Contains(err.Error(), "already registered as work") {
 		t.Fatalf("expected duplicate sign-in to be rejected, got %v", err)
 	}
 	writeTestAccount(t, p, Account{ID: "codex", Name: "personal", AccountID: "test-codex"})
@@ -203,7 +206,19 @@ func TestAgyProfilesRemainSeparate(t *testing.T) {
 		t.Fatalf("expected active Antigravity account to be kept while Codex is the default, got %v", err)
 	}
 	t.Setenv("TEST_AGY_EMAIL", "personal@example.com")
-	b, err := addAgyAccount(p, "personal", "", false)
+	if err := registerAccount(p, "add", []string{"personal", "--provider", "agy", "--expect", "other@example.com"}); err == nil ||
+		!strings.Contains(err.Error(), "authenticated as personal@example.com, expected other@example.com") {
+		t.Fatalf("expected email mismatch, got %v", err)
+	}
+	dirs, err := os.ReadDir(p.AccountsRoot)
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("mismatched sign-in left account directories: %v (%v)", dirs, err)
+	}
+	keyring := agyKeyring{platform: runtime.GOOS}
+	if data, err := keyring.read(); err != nil || agyCredentialEmail(data) != a.Email {
+		t.Fatalf("mismatched sign-in changed the keyring account: %v", err)
+	}
+	b, err := addAgyAccount(p, "personal", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,7 +56,7 @@ cx run          # start the provider CLI with the default account
 
 ```sh
 cx add [NAME] [--provider codex] [--subscription TIER] [--expect EMAIL]
-cx add NAME --provider agy [--subscription TIER]
+cx add NAME --provider agy [--subscription TIER] [--expect EMAIL]
 cx init [--provider codex] [--subscription TIER]
 cx init [NAME] --provider agy [--subscription TIER]
 cx use [NAME] [--provider PROVIDER] [--subscription TIER] [--resume]
@@ -142,10 +142,11 @@ The dashboard reads the Google email from the local Antigravity profile when it 
 
 ### Adding the right account
 
-If you use several ChatGPT accounts in your browser, pass the email address of the account you want to add.
+If you use several accounts in your browser, pass the email address of the account you want to add.
 
 ```sh
 cx add work --expect you@example.com
+cx add work --provider agy --expect you@example.com
 ```
 
 If sign-in returns a different email address, cx rejects the credential. cx also rejects an account it already manages under another name.
